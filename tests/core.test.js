@@ -85,6 +85,10 @@ test('import från Genvägar', () => {
   assert.match(C.importIssue(st, iss(2, '249,00 kr|ICA'), 9).rec.chk, /dubblett/); assert.match(C.importIssue(st, iss(3, '€12.50|Bar'), 9).rec.chk, /valuta/);
   assert.match(C.importIssue(st, iss(4, ''), 9).rec.chk, /saknades/); eq(C.importIssue(st, iss(5, 'x', 'Annat'), 9), null);
 });
+test('notisens sammanfattning', () => {
+  const st = mk({ t: 'budget', p: '2027-01', cats: { mat: kr(4000), noje: kr(500) }, swish: 0 }, tx('2026-12-20', 1250), tx('2026-12-21', 700, { cat: 'noje' }), tx('2026-12-22', 50, { cat: null }));
+  eq(C.summary(st, '2026-12-27'), { title: 'Kvar att spendera: 2 500 kr', text: 'Mat hemma 2 750 kr kvar · Nöje 200 kr över · 1 köp att kategorisera' });
+});
 test('sammanslagning: nyast vinner, raderat förblir raderat', () => {
   const a = mk({ id: 'x', t: 'tx', u: 1 }), b = mk({ id: 'x', t: 'tx', u: 2, del: true }, { id: 'y', t: 'tx', u: 1 });
   assert.ok(C.sameState(C.merge(a, b), C.merge(b, a))); eq(C.all(C.merge(a, b), 'tx').map(x => x.id), ['y']);

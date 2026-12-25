@@ -2,7 +2,7 @@ import * as C from './core.js';
 import { GitHub, sync } from './sync.js';
 
 // ---- Lagring
-const KEY = 'budget-data', CONN = 'budget-github';
+const KEY = 'budget-data', CONN = 'budget-github', NOTE = 'budget-notis';
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let st = read(KEY) || C.emptyState(), conn = read(CONN), today = C.localDate();
 let tab = 'home', sub = null, vp = null, syncMsg = '', syncing = null, timer;
@@ -29,10 +29,19 @@ async function doSync() {
       syncMsg = `Sparat ${new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}`;
       if (changed && !busy()) render();
       if (r.added) toast(r.added === 1 ? '1 nytt köp från Apple Pay' : `${r.added} nya köp från Apple Pay`);
+      await saveNote();
       return true;
     } catch (e) { syncMsg = e.status === 0 ? 'Offline' : 'Synkfel'; lastErr = e.message; if (e.status !== 0) toast(e.message); return false; }
   })();
   const ok = await syncing; syncing = null; paintSync(); return ok;
+}
+// Sparas när siffrorna ändrats, och minst en gång per dag som appen öppnas. Ett fel här får inte stoppa synken.
+async function saveNote() {
+  if (!st.records.settings) return;
+  const day = C.localDate(), n = C.summary(st, day), key = JSON.stringify([conn.repo, day, n]);
+  if (localStorage.getItem(NOTE) === key) return;
+  const at = new Date().toLocaleString('sv-SE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  try { await new GitHub(conn).putNote({ title: n.title, text: `${n.text}${n.text ? '\n' : ''}Uppdaterat ${at}` }); localStorage.setItem(NOTE, key); } catch { /* försöker igen vid nästa synk */ }
 }
 let lastErr = '';
 // Rita inte om medan du skriver i ett formulär på sidan.

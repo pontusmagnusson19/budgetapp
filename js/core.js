@@ -195,6 +195,18 @@ export function friendItems(st, today) {
   return out.sort((a, b) => a.date < b.date ? 1 : -1);
 }
 
+// ---- Kort sammanfattning som Genvägar visar som notis
+export function summary(st, today) {
+  const s = settings(st), o = overview(st, periodOf(today, s.breakDay), today), n = needsAttention(st).length;
+  const kr = ore => `${String(Math.round(Math.abs(ore) / 100)).replace(/\B(?=(\d{3})+$)/g, ' ')} kr`;
+  const cats = s.cats.filter(c => !c.off && (o.budget.cats[c.id] || o.byCat[c.id])).map(c => {
+    const left = (o.budget.cats[c.id] || 0) - (o.byCat[c.id] || 0);
+    return `${c.n} ${kr(left)} ${left < 0 ? 'över' : 'kvar'}`;
+  });
+  return { title: o.left < 0 ? `Över budgeten: ${kr(o.left)}` : `Kvar att spendera: ${kr(o.left)}`,
+    text: [...cats, ...(n ? [`${n} köp att kategorisera`] : [])].join(' · ') };
+}
+
 // ---- Apple Pay-köp som Genvägar lagt som ärenden: titel "KÖP", text "belopp|butik"
 const norm = s => (s || '').toLowerCase().replace(/[\d*#]+/g, ' ').replace(/\s+/g, ' ').trim();
 export function guessCat(st, note) {

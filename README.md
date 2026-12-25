@@ -39,7 +39,20 @@ Menynamnen kan skilja sig lite mellan iOS-versioner.
 Automationen kan missa köp och kan även utlösas av nekade köp. Stäm därför av mot fakturan varje period.
 Slå på mobildata för appen Plånbok om köp saknas.
 
-## 5. Påminnelser
+## 5. Söndagsnotis med dina siffror
+Appen sparar en kort sammanfattning i `notis.json` i datarepot varje gång den synkar.
+
+1. Genvägar → Automation → **+** → **Tid på dagen** → 18:00, **Varje vecka**, bara söndag. Välj **Kör omedelbart** och en ny tom automation.
+2. Åtgärd **Hämta innehåll från URL**: `https://api.github.com/repos/ANVÄNDARNAMN/budgetdata/contents/notis.json`
+   - Metod: **GET**
+   - Rubriker: `Authorization` = `Bearer DIN_NYCKEL` och `Accept` = `application/vnd.github.raw+json`
+3. Åtgärd **Hämta ordboksvärde**: värdet för `title` i *Innehåll från URL*.
+4. Åtgärd **Hämta ordboksvärde** igen: värdet för `text` i *Innehåll från URL*, inte i det förra ordboksvärdet.
+5. Åtgärd **Visa notis**: det andra ordboksvärdet som text och det första som titel (fäll ut åtgärden).
+
+Siffrorna är från senaste gången appen öppnades. Tiden står sist i notisen.
+
+## 6. Påminnelser
 Skapa två månatliga påminnelser i iPhone: den 14:e "Stäm av kortköpen" och den 25:e "Fördela lönen".
 
 ## Om något händer

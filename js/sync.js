@@ -45,6 +45,12 @@ export class GitHub {
     return { state: decode(content), sha: f.sha };
   }
   push(state, sha) { return this.call(`/contents/${FILE}`, 'PUT', { message: 'Uppdatera budgetdata', content: encode(state), ...(sha && { sha }) }); }
+  // Liten fil som söndagsautomationen i Genvägar läser.
+  async putNote(note) {
+    let sha;
+    try { sha = (await this.call('/contents/notis.json')).sha; } catch (e) { if (e.status !== 404) throw e; }
+    return this.call('/contents/notis.json', 'PUT', { message: 'Uppdatera notis', content: encode(note), ...(sha && { sha }) });
+  }
   issues() { return this.call('/issues?state=open&per_page=100&sort=created&direction=asc'); }
   close(n) { return this.call(`/issues/${n}`, 'PATCH', { state: 'closed' }); }
 }
