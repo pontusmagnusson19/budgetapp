@@ -68,9 +68,9 @@ test('prisändring ändrar inte historiken, avslut och kvartalsbetalning', () =>
   const q = mk(fix(300, { every: 3 })); eq(['01', '02', '03', '04'].map(m => C.recurring(q, 'fixed', '2027-' + m).length), [1, 0, 0, 1]);
   eq(C.recurring(mk(fix(1, { day: 1 })), 'fixed', '2027-01')[0].date, '2027-02-01');
 });
-test('köp på nästa faktura påverkar bara fakturan', () => {
-  const st = mk(tx('2027-01-14', 100, { shift: 1 }));
-  eq(C.overview(st, '2027-01', '2027-01-14').spent, kr(100)); eq(C.invoice(st, '2027-01', '2027-01-20').logged, 0); eq(C.invoice(st, '2027-02', '2027-01-20').logged, kr(100));
+test('bara datumet avgör fakturan, även för gamla köp med flyttmarkering', () => {
+  const st = mk(tx('2027-01-14', 100, { shift: 1 }), tx('2027-01-15', 30));
+  eq(C.invoice(st, '2027-01', '2027-01-20').logged, kr(100)); eq(C.invoice(st, '2027-02', '2027-01-20').logged, kr(30));
 });
 test('engångsinkomst räknas bara en gång, i rätt lönefönster', () => {
   eq(['2026-12-28', '2027-01-24', '2027-01-25', '2027-02-24', '2027-02-25'].map(d => C.payPeriodOf(S, d)), ['2027-01', '2027-01', '2027-01', '2027-01', '2027-02']);

@@ -75,7 +75,7 @@ function meter(name, used, budget, frac, act) {
     <span class="mut sm">${kr(used)} av ${kr(budget)}</span></button>`;
 }
 const txRow = x => row(esc(x.note || catName(x.cat)), `<span>${krx(C.net(x))}</span>`, { act: 'tx', id: x.id,
-  s: [x.chk ? '⚠ Kontrollera' : x.cat ? catName(x.cat) : '⚠ Välj kategori', x.m === 'swish' ? 'Swish' : 'Kort', x.friends?.length ? `din del av ${krx(x.amount)}` : '', x.shift ? `⚠ på fakturan ${dm(C.salaryDate(S(), C.cardPeriod(S(), x)))}` : ''].filter(Boolean).map(t => t.startsWith('din del') ? t : esc(t)).join(' · ') });
+  s: [x.chk ? '⚠ Kontrollera' : x.cat ? catName(x.cat) : '⚠ Välj kategori', x.m === 'swish' ? 'Swish' : 'Kort', x.friends?.length ? `din del av ${krx(x.amount)}` : ''].filter(Boolean).map(t => t.startsWith('din del') ? t : esc(t)).join(' · ') });
 
 // ---- Vyer
 const V = {
@@ -247,22 +247,17 @@ const F = {
       <fieldset><legend>Betalat med</legend>${seg('m', [['card', 'Kreditkort'], ['swish', 'Swish']], t.m)}</fieldset>
       <div class="two"><label class="f"><span>Butik eller anteckning</span><input name="note" maxlength="80" value="${esc(t.note)}" autocomplete="off"></label><label class="f"><span>Datum</span><input type="date" name="date" value="${t.date}" required></label></div>
       ${friendBox(t.friends || [])}
-      <label class="tog"><input type="checkbox" name="refund" ${t.amount < 0 ? 'checked' : ''}>Återbetalning till mig</label>
-      <label class="tog"><input type="checkbox" name="shift" ${t.shift ? 'checked' : ''}><span id="shl"></span></label>`, fd => {
+      <label class="tog"><input type="checkbox" name="refund" ${t.amount < 0 ? 'checked' : ''}>Återbetalning till mig</label>`, fd => {
       let amount = money(fd.get('amount')); if (!amount) fail('Fyll i ett belopp.');
       const cat = fd.get('cat') || fail('Välj en kategori.'), date = fd.get('date') || fail('Välj ett datum.'), refund = fd.get('refund');
       const friends = friendsOf(fd, amount, t.friends); if (refund && friends.length) fail('En återbetalning kan inte delas med vänner.');
       const { chk, ...rest } = t, note = fd.get('note').trim();
       const rec = { ...rest, id: x ? id : uid(), t: 'tx', amount: refund ? -amount : amount, cat, date, note, m: fd.get('m') };
-      delete rec.friends; delete rec.shift;
-      if (friends.length) rec.friends = friends; if (fd.get('shift') && rec.m === 'card') rec.shift = 1;
+      delete rec.friends; delete rec.shift; // shift: borttaget val i äldre data
+      if (friends.length) rec.friends = friends;
       put(rec);
       if (isNew) toast(`Sparat i ${catName(cat)}`);
     }, x && { label: 'Radera utgift', fn: () => remove(x) });
-    // Datum i stället för "nästa faktura", som lätt misstolkas som den faktura som kommer härnäst.
-    const f = sheet.querySelector('form'), upd = () => { const d = f.elements.date.value; if (!d) return; const s = S(), p = C.periodOf(d, s.breakDay);
-      $('#shl').textContent = `Undantag: flytta från fakturan ${dm(C.salaryDate(s, p))} till fakturan ${dm(C.salaryDate(s, C.addP(p, 1)))}`; };
-    f.addEventListener('input', upd); upd();
     if (isNew) sheet.querySelector('.big').focus();
   },
   rec(key) {
@@ -319,7 +314,7 @@ const F = {
       put({ id: `inv-${p}`, t: 'inv', p, total, fees, paid });
     }, r && { label: 'Ta bort avstämningen', fn: () => remove(r) });
     const upd = () => { const g = n => C.parseAmount(sheet.querySelector(`[name=${n}]`).value).ore, t = g('total'), d = t == null ? null : t - i.carried - (g('fees') || 0) - i.logged;
-      sheet.querySelector('#diff').innerHTML = d == null ? '' : d === 0 ? '✓ Stämmer med dina loggade köp.' : d > 0 ? `⚠ ${krx(d)} på fakturan saknas i appen.` : `⚠ Appen har ${krx(-d)} mer än fakturan. Leta efter dubbletter, eller köp som hamnar på nästa faktura.`;
+      sheet.querySelector('#diff').innerHTML = d == null ? '' : d === 0 ? '✓ Stämmer med dina loggade köp.' : d > 0 ? `⚠ ${krx(d)} på fakturan saknas i appen.` : `⚠ Appen har ${krx(-d)} mer än fakturan. Leta efter dubbletter, eller köp nära brytdagen som banken bokfört senare. Ändra i så fall köpets datum.`;
       sheet.querySelector('#addmiss').hidden = !(d > 0); };
     sheet.querySelector('form').addEventListener('input', upd); upd();
   },

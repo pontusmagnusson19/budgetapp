@@ -97,9 +97,8 @@ const sum = xs => xs.reduce((a, b) => a + b, 0);
 export const owedSum = x => sum((x.friends || []).map(f => f.a));
 export const net = tx => tx.amount - owedSum(tx);
 export const catPeriod = (s, tx) => periodOf(tx.date, s.breakDay);
-export const cardPeriod = (s, tx) => addP(catPeriod(s, tx), tx.shift || 0);
 export const txIn = (st, p) => { const s = settings(st); return all(st, 'tx').filter(x => catPeriod(s, x) === p); };
-export const cardTx = (st, p) => { const s = settings(st); return all(st, 'tx').filter(x => x.m === 'card' && cardPeriod(s, x) === p); };
+export const cardTx = (st, p) => { const s = settings(st); return all(st, 'tx').filter(x => x.m === 'card' && catPeriod(s, x) === p); };
 
 export function overview(st, p, today) {
   const s = settings(st), b = budgetFor(st, p), txs = txIn(st, p), byCat = {};
