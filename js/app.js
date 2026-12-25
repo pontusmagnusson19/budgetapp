@@ -67,12 +67,12 @@ const head = (title, extra = '') => `<div class="top"><div style="display:flex;a
 const stepper = (p, max) => `<div class="stepper"><button class="icon" data-act="step" data-n="-1" aria-label="Föregående period" ${p <= S().start ? 'disabled' : ''}>‹</button><button class="icon" data-act="step" data-n="1" aria-label="Nästa period" ${p >= max ? 'disabled' : ''}>›</button></div>`;
 const row = (l, r, o = {}) => `<${o.act ? `button data-act="${o.act}" data-id="${esc(o.id)}"` : 'div'} class="row ${o.cls || ''}"><span class="g"><span>${l}</span>${o.s ? `<span class="mut sm">${o.s}</span>` : ''}</span>${r}</${o.act ? 'button' : 'div'}>`;
 
-function meter(name, used, budget, frac, act) {
+function meter(name, used, budget, frac, act, until = '') {
   const r = budget > 0 ? used / budget : used > 0 ? 2 : 0, cls = r > 1 ? 'over' : r >= .8 ? 'warn' : '';
   const note = r > 1 ? `<span class="bad">⚠ ${kr(used - budget)} över</span>` : `${kr(budget - used)} kvar${r >= .8 ? ' ⚠' : ''}`;
   return `<button class="meter ${cls}" ${act}><span class="l"><span>${esc(name)}</span><span>${note}</span></span>
     <span class="bar"><i style="width:${Math.max(0, Math.min(100, r * 100))}%"></i>${frac != null ? `<s style="left:${Math.min(99.5, frac * 100)}%"></s>` : ''}</span>
-    <span class="mut sm">${kr(used)} av ${kr(budget)}</span></button>`;
+    <span class="mut sm">${kr(used)} av ${kr(budget)}${until}</span></button>`;
 }
 const txRow = x => row(esc(x.note || catName(x.cat)), `<span>${krx(C.net(x))}</span>`, { act: 'tx', id: x.id,
   s: [x.chk ? '⚠ Kontrollera' : x.cat ? catName(x.cat) : '⚠ Välj kategori', x.m === 'swish' ? 'Swish' : 'Kort', x.friends?.length ? `din del av ${krx(x.amount)}` : ''].filter(Boolean).map(t => t.startsWith('din del') ? t : esc(t)).join(' · ') });
@@ -98,12 +98,13 @@ const V = {
       if (pd.incomes.some(i => !i.confirmed)) todo.push(['Bekräfta månadens inkomster', 'gopay', lp]);
       else if (pd.unallocated > 99) todo.push([`${kr(pd.unallocated)} att fördela`, 'gopay', lp]);
     }
-    const np = lp < s.start ? s.start : C.addP(lp, 1), f = C.payday(st, np, today), frac = 1 - o.daysLeft / o.days;
+    const np = lp < s.start ? s.start : C.addP(lp, 1), f = C.payday(st, np, today), frac = 1 - o.daysLeft / o.days, pots = C.potsIn(st, p, today);
     return `<div class="top"><span class="mut">${pname(p)}, ${dm(o.from)}–${dm(o.to)}</span><button class="sync" data-act="sync"></button></div>
     <div class="hero"><span>Kvar att spendera</span><b class="${o.left < 0 ? 'bad' : ''}">${kr(o.left)}</b>
       <p class="mut sm">${o.left < 0 ? 'Du ligger över budgeten.' : `${kr(o.perDay)} per dag i ${o.daysLeft} ${o.daysLeft === 1 ? 'dag' : 'dagar'}.`}${o.debt ? ` Kortskulden på ${kr(o.debt)} är avdragen.` : ''}</p></div>
     ${todo.length ? `<div style="margin-top:12px">${todo.map(([t, a, id]) => `<button class="row todo" data-act="${a}" data-id="${id}"><span class="g"><span>${t}</span></span></button>`).join('')}</div>` : ''}
     <h2>Kategorier</h2>${cats(o, p, frac)}<p class="mut sm">Strecket visar hur långt in i perioden du är.</p>
+    ${pots.length ? `<h2>Potter över tre perioder</h2>${pots.map(x => meter(catName(x.id), x.spent, x.size, x.frac, `data-act="cat" data-id="${esc(x.id)}"`, `, till ${dm(x.end)}`)).join('')}<p class="mut sm">Räknas inte in i Kvar att spendera.</p>` : ''}
     <h2>Nästa lönedag, ${dm(f.date)}</h2><div class="card">${payRows(f, true)}</div>
     <button class="btn sec" data-act="gopay" data-id="${np}">Visa hela uträkningen</button>`;
   },
@@ -139,9 +140,9 @@ const V = {
   budget() {
     const p = vp || cur(), b = C.budgetFor(st, p);
     return `${head(`Budget ${pname(p).toLowerCase()}`, stepper(p, C.addP(cur(), 6)))}
-    <p class="mut">Gäller från och med den här perioden, tills du ändrar den igen.</p>
-    <form data-form="budget" data-p="${p}"><div class="card">${liveCats().map(c => `<label class="inrow"><span>${esc(c.n)}</span><input name="${esc(c.id)}" inputmode="decimal" placeholder="0" value="${inp(b.base[c.id])}"></label>`).join('')}
-    <div class="row tot"><span class="g">Totalt</span><span id="btot">${kr(Object.values(b.base).reduce((a, c) => a + c, 0))}</span></div></div>
+    <p class="mut">Gäller från och med den här perioden, tills du ändrar den igen. Köper du något sällan? Skriv snittet per period och välj Över 3 perioder.</p>
+    <form data-form="budget" data-p="${p}"><div class="card">${liveCats().map(c => `<div class="inrow bud"><label><span>${esc(c.n)}</span><input name="${esc(c.id)}" inputmode="decimal" placeholder="0" value="${inp(b.base[c.id])}"></label><label class="tog mut sm"><input type="checkbox" name="pot:${esc(c.id)}" ${b.pots[c.id] ? 'checked' : ''}><span data-pot="${esc(c.id)}">${potLabel(b.pots[c.id], b.base[c.id])}</span></label></div>`).join('')}
+    <div class="row tot"><span class="g">Totalt per period</span><span id="btot">${kr(Object.values(b.base).reduce((a, c) => a + c, 0))}</span></div></div>
     <label class="f"><span>Varav Swish, som dras direkt från lönen</span><input name="_swish" inputmode="decimal" placeholder="0" value="${inp(b.swish || null)}"></label>
     ${Object.keys(b.extra).length ? `<p class="mut sm" style="margin-top:10px">Extra från överskott tillkommer: ${Object.entries(b.extra).map(([c, a]) => `${esc(catName(c))} ${kr(a)}`).join(', ')}.</p>` : ''}
     <p class="err"></p><button class="btn">Spara budget</button></form>`;
@@ -176,7 +177,7 @@ const V = {
     <p class="err"></p><button class="btn">Spara inställningar</button></form>`;
   },
 };
-const cats = (o, p, frac) => { const ids = liveCats().map(c => c.id); for (const id in o.byCat) if (!ids.includes(id) && o.byCat[id]) ids.push(id);
+const cats = (o, p, frac) => { const ids = liveCats().map(c => c.id).filter(id => !o.budget.pots[id]); for (const id in o.byCat) if (!ids.includes(id) && o.byCat[id] && !o.budget.pots[id]) ids.push(id);
   return ids.map(id => meter(catName(id), o.byCat[id] || 0, o.budget.cats[id] || 0, frac, `data-act="cat" data-id="${id}"`)).join(''); };
 function payRows(d, brief) {
   // Startsidan visar fakturan som den ser ut nu, lönedagssidan prognosen om hela budgeten används.
@@ -187,10 +188,12 @@ function payRows(d, brief) {
   out.push(row('Kortfaktura', kr(-(brief ? i.now : i.paid)), brief ? { s: isub } : { act: 'invoice', id: d.p, s: isub }));
   out.push(row('Fasta kostnader', kr(-d.fixedNet), brief ? {} : { act: 'gofixed', id: d.p, s: 'Din del' }));
   out.push(row('Swish', kr(-d.swish), { s: d.swishDone ? 'Faktiskt utfall' : `${kr(d.swishUsed)} använt hittills` }));
+  if (d.potSet) out.push(row(d.potSet > 0 ? 'Läggs undan till potter' : 'Från undanlagt i potter', kr(-d.potSet)));
   if (d.carry) out.push(row('Ofördelat från förra lönen', kr(d.carry)));
   return out.join('') + row(left ? 'Överskott just nu' : 'Överskott', kr(d.surplus + d.carry + left), { cls: 'tot', s: left ? `${kr(d.surplus + d.carry)} om du använder hela budgeten` : '' });
 }
 const onceBtn = '<button class="btn sec" data-act="once" data-id="new">Lägg till engångsinkomst</button>';
+const potLabel = (on, a) => on ? `Över 3 perioder, pott ${kr((a || 0) * C.POT)}` : 'Över 3 perioder';
 const EVERY = { 1: 'Varje månad', 3: 'Var tredje månad', 6: 'Var sjätte månad', 12: 'Varje år' };
 function recList(t, title, add) {
   const p = vp || cur(), l = C.recurring(st, t, p), other = C.all(st, t).filter(r => !l.some(x => x.rec === r) && !r.end && r.versions.at(-1).every !== 0);
@@ -375,7 +378,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const f = e.target.closest('[data-form=budget]'); if (!f) return;
-  let t = 0; for (const i of f.querySelectorAll('.card input')) t += C.parseAmount(i.value).ore || 0; $('#btot').innerHTML = kr(t);
+  let t = 0; for (const i of f.querySelectorAll('.card [inputmode]')) { const a = C.parseAmount(i.value).ore || 0; t += a; f.querySelector(`[data-pot="${CSS.escape(i.name)}"]`).innerHTML = potLabel(f.elements[`pot:${i.name}`].checked, a); } $('#btot').innerHTML = kr(t);
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, fd = new FormData(f), err = f.querySelector('.err'), btn = f.querySelector('.btn:not(.sec):not(.del)');
@@ -384,8 +387,9 @@ document.addEventListener('submit', async e => {
     if (f.dataset.form === 'sheet') { await onSave(fd); sheet.close(); }
     if (f.dataset.form === 'budget') {
       const p = f.dataset.p, c = {}; for (const { id } of liveCats()) c[id] = money(fd.get(id));
+      const old = C.budgetFor(st, p).pots, pots = {}; for (const { id } of liveCats()) if (fd.get(`pot:${id}`)) pots[id] = old[id] || p;
       const swish = money(fd.get('_swish')); if (swish > Object.values(c).reduce((a, b) => a + b, 0)) fail('Swish ingår i kategorierna och kan inte vara större än totalen.');
-      put({ id: `budget-${p}`, t: 'budget', p, cats: c, swish }); toast('Budgeten är sparad');
+      put({ id: `budget-${p}`, t: 'budget', p, cats: c, pots, swish }); toast('Budgeten är sparad');
     }
     if (f.dataset.form === 'settings') {
       const s = S(), breakDay = +fd.get('breakDay'), payDay = +fd.get('payDay'), start = fd.get('start');

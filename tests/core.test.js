@@ -85,6 +85,25 @@ test('import från Genvägar', () => {
   assert.match(C.importIssue(st, iss(2, '249,00 kr|ICA'), 9).rec.chk, /dubblett/); assert.match(C.importIssue(st, iss(3, '€12.50|Bar'), 9).rec.chk, /valuta/);
   assert.match(C.importIssue(st, iss(4, ''), 9).rec.chk, /saknades/); eq(C.importIssue(st, iss(5, 'x', 'Annat'), 9), null);
 });
+test('pott över tre perioder: reserverar, används, frigörs och börjar om', () => {
+  const st = mk(inc(10000), { t: 'budget', p: '2027-01', cats: { mat: kr(1000), shopping: kr(500) }, pots: { shopping: '2027-01' }, swish: 0 },
+    tx('2027-02-01', 1200, { cat: 'shopping' }));
+  const late = '2027-06-30', s = (m, t = late) => C.payday(st, '2027-' + m, t).surplus / 100;
+  // jan: 500 läggs undan. feb: 1 200 köpt, 500 var undanlagt. mars: inget kvar att lägga undan när potten är slut. april: ny pott.
+  eq([s('01'), s('02'), s('03'), s('04')], [9500, 9300, 10000, 9500]);
+  eq([C.pot(st, 'shopping', '2027-02', '2027-02-02').left, C.pot(st, 'shopping', '2027-04', '2027-04-01').left], [kr(300), kr(1500)]);
+  eq([C.pot(st, 'shopping', '2027-02', '2027-02-02').start, C.pot(st, 'shopping', '2027-02', '2027-02-02').end], ['2026-12-15', '2027-03-14']);
+  // Kvar att spendera påverkas inte av potten, prognosen räknar köpet ovanpå månadsbudgeten.
+  eq(C.overview(st, '2027-02', '2027-02-02').left, kr(1000)); eq(C.invoice(st, '2027-02', '2027-02-02').total, kr(2200));
+  assert.match(C.summary(st, '2027-02-02').text, /Shopping 300 kr kvar/);
+  // Det som är kvar är reserverat tills sista köpdagen har passerat.
+  eq(s('03', '2027-03-14') < s('03', '2027-03-15'), true);
+});
+test('pott: summan av överskotten är alltid lön minus utgifter, även om potten stängs av', () => {
+  const st = mk(inc(1000), { t: 'budget', p: '2027-01', cats: { shopping: kr(500) }, pots: { shopping: '2027-01' }, swish: 0 },
+    { t: 'budget', p: '2027-02', cats: { shopping: kr(100) }, pots: {}, swish: 0 }, tx('2027-02-01', 70, { cat: 'shopping' }));
+  const sum = ['01', '02', '03'].reduce((a, m) => a + C.payday(st, '2027-' + m, '2027-06-30').surplus, 0); eq(sum, kr(3000 - 70));
+});
 test('notisens sammanfattning', () => {
   const st = mk({ t: 'budget', p: '2027-01', cats: { mat: kr(4000), noje: kr(500) }, swish: 0 }, tx('2026-12-20', 1250), tx('2026-12-21', 700, { cat: 'noje' }), tx('2026-12-22', 50, { cat: null }));
   eq(C.summary(st, '2026-12-27'), { title: 'Kvar att spendera: 2 500 kr', text: 'Mat hemma 2 750 kr kvar · Nöje 200 kr över · 1 köp att kategorisera' });

@@ -62,3 +62,4 @@ fieldset{border:0;padding:0;margin:14px 0 0;min-width:0}
 .inrow{display:flex;align-items:center;gap:12px;padding:6px 14px}.inrow+.inrow{border-top:1px solid var(--line)}.inrow span{flex:1}.inrow input{width:8em;text-align:right;background:var(--bg)}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:12px;width:max-content;max-width:88vw;z-index:5;opacity:0;pointer-events:none;transition:opacity .2s}#toast.on{opacity:1}
 #tabs [data-id=more] svg{stroke-width:3.2}
+.bud{display:block}.bud label{display:flex;align-items:center;gap:12px}.bud .tog{min-height:44px;margin:0}.inrow.bud .tog input{width:22px;height:22px}

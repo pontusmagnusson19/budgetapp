@@ -89,7 +89,10 @@ export function budgetFor(st, p) {
   const cats = { ...(b?.cats || {}) }, extra = {};
   for (const a of all(st, 'alloc')) if (a.kind === 'extra' && addP(a.p, 1) === p) extra[a.cat] = (extra[a.cat] || 0) + a.amount;
   for (const c in extra) cats[c] = (cats[c] || 0) + extra[c];
-  return { cats, base: b?.cats || {}, extra, swish: b?.swish || 0, total: sum(Object.values(cats)), set: !!b };
+  // pots: { kategori: perioden då potten startade }. Beloppet i cats är snittet per period.
+  const pots = b?.pots || {}, total = sum(Object.values(cats));
+  return { cats, base: b?.cats || {}, extra, pots, swish: b?.swish || 0, total,
+    monthly: total - sum(Object.keys(pots).map(c => cats[c] || 0)), set: !!b };
 }
 const sum = xs => xs.reduce((a, b) => a + b, 0);
 
@@ -100,13 +103,35 @@ export const catPeriod = (s, tx) => periodOf(tx.date, s.breakDay);
 export const txIn = (st, p) => { const s = settings(st); return all(st, 'tx').filter(x => catPeriod(s, x) === p); };
 export const cardTx = (st, p) => { const s = settings(st); return all(st, 'tx').filter(x => x.m === 'card' && catPeriod(s, x) === p); };
 
+// ---- Potter: kategorier med budget över tre perioder. Oanvända pengar läggs undan från varje lön tills potten börjar om.
+export const POT = 3;
+export function pot(st, id, p, today) {
+  const s = settings(st), anchor = budgetFor(st, p).pots[id];
+  if (!anchor) return null;
+  const from = addP(anchor, Math.floor(monthsBetween(anchor, p) / POT) * POT), to = addP(from, POT - 1);
+  let size = 0, saved = 0, spent = 0;
+  for (let q = from; q <= to; q = addP(q, 1)) {
+    const b = budgetFor(st, q);
+    if (b.pots[id] !== anchor) continue;
+    size += b.cats[id] || 0;
+    if (q <= p) { saved += b.cats[id] || 0; spent += sum(txIn(st, q).filter(x => x.cat === id).map(net)); }
+  }
+  const start = periodRange(s, from)[0], end = periodRange(s, to)[1];
+  return { id, from, to, start, end, size, spent, left: size - spent,
+    // Undanlagt efter lönen för p. När pottens sista period är slut frigörs resten.
+    reserve: p === to && today > end ? 0 : Math.max(0, saved - spent),
+    frac: Math.min(1, Math.max(0, daysBetween(start, today) / (daysBetween(start, end) + 1))) };
+}
+export const potsIn = (st, p, today) => Object.keys(budgetFor(st, p).pots).map(id => pot(st, id, p, today));
+const reserved = (st, p, today) => p < settings(st).start ? 0 : sum(potsIn(st, p, today).map(x => x.reserve));
+
 export function overview(st, p, today) {
   const s = settings(st), b = budgetFor(st, p), txs = txIn(st, p), byCat = {};
   for (const x of txs) byCat[x.cat || ''] = (byCat[x.cat || ''] || 0) + net(x);
-  const spent = sum(txs.map(net)), debt = debtAfter(st, addP(p, -1), today);
+  const spent = sum(txs.map(net)), monthlySpent = sum(txs.filter(x => !b.pots[x.cat]).map(net)), debt = debtAfter(st, addP(p, -1), today);
   const [from, to] = periodRange(s, p);
   const daysLeft = today > to ? 0 : daysBetween(today < from ? from : today, to) + 1;
-  const left = b.total - spent - debt;
+  const left = b.monthly - monthlySpent - debt; // potterna redovisas för sig
   return { budget: b, byCat, spent, debt, left, daysLeft, perDay: daysLeft ? Math.max(0, Math.floor(left / daysLeft)) : 0, from, to,
     days: daysBetween(from, to) + 1 };
 }
@@ -152,7 +177,7 @@ export function invoice(st, p, today) {
   const s = settings(st), inv = invoiceRec(st, p), logged = sum(cardTx(st, p).map(x => x.amount));
   const carried = debtAfter(st, addP(p, -1)), closed = today > periodRange(s, p)[1];
   const b = budgetFor(st, p);
-  const expected = carried + (closed ? logged : Math.max(logged, b.total - b.swish));
+  const expected = carried + (closed ? logged : Math.max(logged, Math.max(0, b.monthly - b.swish) + sum(cardTx(st, p).filter(x => b.pots[x.cat]).map(x => x.amount))));
   const total = inv ? inv.total : expected;
   const fees = inv?.fees || 0;
   // now = vad fakturan faktiskt är uppe i, utan prognos för resten av perioden.
@@ -172,10 +197,12 @@ export function payday(st, p, today) {
   const fixedNet = sum(fixed.map(f => f.net));
   const friendsBack = sum(cardTx(st, p).map(owedSum));
   const extraIn = p > s.start ? sum(allocs(st, addP(p, -1), 'extra').map(a => a.amount)) : 0;
-  const surplus = income + extraIn + friendsBack - inv.paid - fixedNet - swish;
+  // Positivt: läggs undan till potterna. Negativt: tas från det undanlagda.
+  const potSet = reserved(st, p, today) - reserved(st, addP(p, -1), today);
+  const surplus = income + extraIn + friendsBack - inv.paid - fixedNet - swish - potSet;
   const carry = p > s.start ? payday(st, addP(p, -1), today).unallocated : 0;
   const al = allocs(st, p), allocated = sum(al.map(a => a.amount));
-  return { p, incomes, fixed, inv, income, fixedNet, friendsBack, extraIn, swish, swishUsed, swishDone, swishBudget: b.swish,
+  return { p, incomes, fixed, inv, income, fixedNet, friendsBack, extraIn, potSet, swish, swishUsed, swishDone, swishBudget: b.swish,
     surplus, carry, allocs: al, allocated, unallocated: surplus + carry - allocated, wFrom, wTo, date: salaryDate(s, p) };
 }
 export function balances(st) {
@@ -199,7 +226,7 @@ export function summary(st, today) {
   const s = settings(st), o = overview(st, periodOf(today, s.breakDay), today), n = needsAttention(st).length;
   const kr = ore => `${String(Math.round(Math.abs(ore) / 100)).replace(/\B(?=(\d{3})+$)/g, ' ')} kr`;
   const cats = s.cats.filter(c => !c.off && (o.budget.cats[c.id] || o.byCat[c.id])).map(c => {
-    const left = (o.budget.cats[c.id] || 0) - (o.byCat[c.id] || 0);
+    const left = pot(st, c.id, periodOf(today, s.breakDay), today)?.left ?? (o.budget.cats[c.id] || 0) - (o.byCat[c.id] || 0);
     return `${c.n} ${kr(left)} ${left < 0 ? 'över' : 'kvar'}`;
   });
   return { title: o.left < 0 ? `Över budgeten: ${kr(o.left)}` : `Kvar att spendera: ${kr(o.left)}`,
