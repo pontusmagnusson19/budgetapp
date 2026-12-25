@@ -1,0 +1,1 @@
+{ "name": "budgetapp", "private": true, "type": "module", "scripts": { "test": "node --test tests/core.test.js tests/sync.test.js" } }
