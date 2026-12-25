@@ -33,6 +33,11 @@ const dayIn = (p, day) => {
 export const periodRange = (s, p) => [`${addP(p, -1)}-${pad(s.breakDay + 1)}`, `${p}-${pad(s.breakDay)}`];
 // Lönefönstret: från lönedagen till dagen före nästa.
 export const payWindow = (s, p) => [dayIn(p, s.payDay), addDays(dayIn(addP(p, 1), s.payDay), -1)];
+// Perioden vars lönefönster datumet ligger i. Före appens första lön räknas det till första perioden.
+export function payPeriodOf(s, date) {
+  const m = date.slice(0, 7), p = date >= dayIn(m, s.payDay) ? m : addP(m, -1);
+  return p < s.start ? s.start : p;
+}
 // Lön på en helg kommer fredagen före.
 export function salaryDate(s, p) {
   const d = dayIn(p, s.payDay), wd = new Date(toMs(d)).getUTCDay();
@@ -112,6 +117,7 @@ export function versionAt(rec, p) {
   if (rec.end && p >= rec.end) return null;
   const v = rec.versions.filter(v => v.from <= p).sort((a, b) => a.from < b.from ? 1 : -1)[0];
   if (!v) return null;
+  if (v.every === 0) return v.from === p ? v : null; // engångsbelopp
   const every = v.every || 1;
   return monthsBetween(v.from, p) % every ? null : v;
 }
@@ -127,7 +133,7 @@ export function recurring(st, t, p) {
     const amount = act?.amount ?? v.amount, friends = v.friends || [];
     out.push({ rec: r, v, act, amount, friends, got: act?.got || {}, confirmed: !!act?.ok,
       net: amount - sum(friends.map(f => f.a)),
-      date: dayIn(v.day >= s.payDay ? p : addP(p, 1), v.day) });
+      date: v.date || dayIn(v.day >= s.payDay ? p : addP(p, 1), v.day) });
   }
   return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.v.name.localeCompare(b.v.name, 'sv'));
 }

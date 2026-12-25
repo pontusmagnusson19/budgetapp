@@ -71,6 +71,12 @@ test('köp på nästa faktura påverkar bara fakturan', () => {
   const st = mk(tx('2027-01-14', 100, { shift: 1 }));
   eq(C.overview(st, '2027-01', '2027-01-14').spent, kr(100)); eq(C.invoice(st, '2027-01', '2027-01-20').logged, 0); eq(C.invoice(st, '2027-02', '2027-01-20').logged, kr(100));
 });
+test('engångsinkomst räknas bara en gång, i rätt lönefönster', () => {
+  eq(['2026-12-28', '2027-01-24', '2027-01-25', '2027-02-24', '2027-02-25'].map(d => C.payPeriodOf(S, d)), ['2027-01', '2027-01', '2027-01', '2027-01', '2027-02']);
+  const st = mk(inc(1000), { t: 'income', versions: [{ from: '2027-02', name: 'Bonus', amount: kr(500), date: '2027-03-03', day: 3, every: 0 }] });
+  eq(['01', '02', '03'].map(m => C.payday(st, '2027-' + m, '2027-01-01').income), [kr(1000), kr(1500), kr(1000)]);
+  eq(C.recurring(st, 'income', '2027-02').find(i => i.v.name === 'Bonus').date, '2027-03-03');
+});
 test('import från Genvägar', () => {
   const st = mk(tx('2027-01-02', 50, { note: 'ICA Maxi 123' })), iss = (number, body, title = 'KÖP') => ({ number, body, title, created_at: '2027-01-05T12:00:00Z' });
   const a = C.importIssue(st, iss(1, '249,00 kr|Ica Maxi 77'), 9).rec; eq([a.amount, a.cat, a.chk, a.date], [24900, 'mat', undefined, '2027-01-05']);

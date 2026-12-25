@@ -116,7 +116,8 @@ const V = {
       ${row('Kvar att fördela', kr(u), { cls: 'tot' })}</div>
     <button class="btn" data-act="alloc" data-id="new:${p}">Fördela eller ta ut</button>
     <h2>Saldon</h2><div class="card">${row('Buffert', kr(b.buffer))}${row('Sparande', kr(b.saving))}</div>
-    <h2>Inkomster</h2><div class="card">${d.incomes.map(i => row(esc(i.v.name), krx(i.amount), { act: 'rec', id: `income:${i.rec.id}:${p}`, s: i.confirmed ? '✓ Bekräftad' : 'Förväntad' })).join('') || row('Inga inkomster', '')}</div>
+    <h2>Inkomster</h2><div class="card">${d.incomes.map(i => row(esc(i.v.name), krx(i.amount), { act: 'rec', id: `income:${i.rec.id}:${p}`, s: `${i.v.every === 0 ? `${dm(i.date)} · engångsinkomst · ` : ''}${i.confirmed ? '✓ Bekräftad' : 'Förväntad'}` })).join('') || row('Inga inkomster', '')}</div>
+    ${onceBtn}
     ${d.incomes.some(i => !i.confirmed) ? `<button class="btn sec" data-act="confirmAll" data-id="${p}">Bekräfta alla belopp</button>` : ''}`;
   },
   more() {
@@ -179,12 +180,13 @@ function payRows(d, brief) {
   if (d.carry) out.push(row('Ofördelat från förra lönen', kr(d.carry)));
   return out.join('') + row('Överskott', kr(d.surplus + d.carry), { cls: 'tot' });
 }
+const onceBtn = '<button class="btn sec" data-act="once" data-id="new">Lägg till engångsinkomst</button>';
 const EVERY = { 1: 'Varje månad', 3: 'Var tredje månad', 6: 'Var sjätte månad', 12: 'Varje år' };
 function recList(t, title, add) {
-  const p = vp || cur(), l = C.recurring(st, t, p), other = C.all(st, t).filter(r => !l.some(x => x.rec === r) && !r.end);
+  const p = vp || cur(), l = C.recurring(st, t, p), other = C.all(st, t).filter(r => !l.some(x => x.rec === r) && !r.end && r.versions.at(-1).every !== 0);
   return `${head(title, stepper(p, C.addP(cur(), 12)))}<p class="mut">Betalas med lönen ${dm(C.salaryDate(S(), p))}</p>
-  <div class="card">${l.map(x => row(esc(x.v.name), krx(x.net), { act: 'rec', id: `${t}:${x.rec.id}:${p}`, s: [t === 'fixed' ? dm(x.date) : x.confirmed ? '✓ Bekräftad' : 'Förväntad', x.friends.length ? `din del av ${krx(x.amount)}` : '', x.act?.amount != null && x.act.amount !== x.v.amount ? 'ändrat för denna period' : ''].filter(Boolean).join(' · ') })).join('')}
-  ${row('Totalt', kr(l.reduce((a, x) => a + x.net, 0)), { cls: 'tot' })}</div><button class="btn" data-act="rec" data-id="${t}:new:${p}">${add}</button>
+  <div class="card">${l.map(x => row(esc(x.v.name), krx(x.net), { act: 'rec', id: `${t}:${x.rec.id}:${p}`, s: [t === 'fixed' || x.v.every === 0 ? dm(x.date) : x.confirmed ? '✓ Bekräftad' : 'Förväntad', x.v.every === 0 ? 'engångsinkomst' : '', x.friends.length ? `din del av ${krx(x.amount)}` : '', x.act?.amount != null && x.act.amount !== x.v.amount ? 'ändrat för denna period' : ''].filter(Boolean).join(' · ') })).join('')}
+  ${row('Totalt', kr(l.reduce((a, x) => a + x.net, 0)), { cls: 'tot' })}</div><button class="btn" data-act="rec" data-id="${t}:new:${p}">${add}</button>${t === 'income' ? onceBtn : ''}
   ${other.length ? `<h2>Inte den här perioden</h2><div class="card">${other.map(r => { const v = r.versions.at(-1); return row(esc(v.name), '', { s: `${EVERY[v.every || 1]}, från ${pname(v.from).toLowerCase()}` }); }).join('')}</div>` : ''}`;
 }
 
@@ -251,6 +253,7 @@ const F = {
   },
   rec(key) {
     const [t, id, p] = key.split(':'), r = st.records[id], x = r && C.recurring(st, t, p).find(i => i.rec.id === id), fixed = t === 'fixed';
+    if (x?.v.every === 0) return F.once(id);
     const v = x?.v || { day: S().payDay };
     open(r ? esc(v.name) : fixed ? 'Ny fast kostnad' : 'Ny inkomst', `
       <label class="f"><span>Namn</span><input name="name" maxlength="60" value="${esc(v.name)}" autocomplete="off" placeholder="${fixed ? 'Hyra' : 'Lön'}"></label>
@@ -270,6 +273,24 @@ const F = {
       if (old.amount != null) { const { amount: _, ...rest } = old; put(rest, true); }
       render();
     }, r && { label: `Avsluta från ${pname(p).toLowerCase()}`, fn: () => put({ ...r, end: p }) });
+  },
+  once(id) {
+    const r = st.records[id], v = r?.versions[0], act = v && st.records[`act-${id}-${v.from}`], amount = act?.amount ?? v?.amount;
+    open(r ? esc(v.name) : 'Ny engångsinkomst', `
+      <input class="big" name="amount" inputmode="decimal" placeholder="0 kr" aria-label="Belopp i kronor" value="${inp(amount)}" autocomplete="off">
+      <div class="two"><label class="f"><span>Namn</span><input name="name" maxlength="60" value="${esc(v?.name)}" autocomplete="off" placeholder="Skatteåterbäring"></label><label class="f"><span>Datum</span><input type="date" name="date" value="${v?.date || today}"></label></div>
+      <p class="mut sm" id="oncep" style="margin-top:10px"></p>`, fd => {
+      const amount = money(fd.get('amount')) || fail('Fyll i ett belopp.'), name = fd.get('name').trim() || fail('Fyll i ett namn.'), date = fd.get('date') || fail('Välj ett datum.');
+      const p = C.payPeriodOf(S(), date), nid = r ? id : uid();
+      if (v && v.from !== p && act) put({ id: act.id, t: 'act', del: true }, true);
+      // Har datumet passerat är pengarna redan på kontot.
+      put({ id: `act-${nid}-${p}`, t: 'act', amount, ok: date <= today }, true);
+      put({ id: nid, t: 'income', versions: [{ from: p, name, amount, date, day: +date.slice(8), every: 0 }] });
+      if (!r) toast(`Räknas till lönen ${dm(C.salaryDate(S(), p))}`);
+    }, r && { label: 'Radera inkomst', fn: () => remove(r) });
+    const f = sheet.querySelector('form'), upd = () => { const d = f.elements.date.value; $('#oncep').textContent = d ? `Läggs till överskottet för lönen ${dm(C.salaryDate(S(), C.payPeriodOf(S(), d)))}.` : ''; };
+    f.addEventListener('input', upd); upd();
+    if (!r) f.elements.amount.focus();
   },
   invoice(p) {
     const i = C.invoice(st, p, today), r = i.rec;
@@ -323,7 +344,7 @@ const A = {
   cat: id => { nav('tx'); V.filter = id; render(); }, nofilter: () => { V.filter = null; render(); }, period: id => nav('tx', null, id),
   sync: () => conn ? doSync() : F.connect(), connect: () => F.connect(),
   try: () => { st.records.settings = C.defaultSettings(today); persist(); render(); },
-  tx: id => F.tx(id), rec: id => F.rec(id), invoice: id => F.invoice(id), alloc: id => F.alloc(id),
+  tx: id => F.tx(id), rec: id => F.rec(id), once: id => F.once(id), invoice: id => F.invoice(id), alloc: id => F.alloc(id),
   close: () => sheet.close(), del: () => { if (confirm(`${open.del.label}?`)) { open.del.fn(); sheet.close(); } },
   addfriend: () => { $('#frs').insertAdjacentHTML('beforeend', friendRow()); $('#frs').lastElementChild.querySelector('input').focus(); },
   rmfriend: (_, b) => b.closest('.fr').remove(),
