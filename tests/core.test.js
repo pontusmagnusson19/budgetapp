@@ -42,7 +42,8 @@ test('rullande skuld minskar kvar att spendera och nästa lön, utan dubbelräkn
   eq(C.overview(st, '2027-02', '2027-02-01').left, kr(9000 - 1000 - 3000));
   eq(C.invoice(st, '2027-02', '2027-02-20').total, kr(4000));
   st.records['inv-2027-02'] = { id: 'inv-2027-02', t: 'inv', u: 1, p: '2027-02', total: kr(4100), fees: kr(50), paid: kr(4100) };
-  const i = C.invoice(st, '2027-02', '2027-02-20'); eq(i.diff, kr(50)); eq(i.after, 0);
+  eq(C.invoice(mk({ t: 'budget', p: '2027-01', cats: { mat: kr(9000) }, swish: 0 }, tx('2027-01-10', 700)), '2027-01', '2027-01-10').now, kr(700));
+  const i = C.invoice(st, '2027-02', '2027-02-20'); eq(i.now, kr(4100)); eq(i.diff, kr(50)); eq(i.after, 0);
   st.records.a = { id: 'a', t: 'alloc', u: 1, p: '2027-01', kind: 'debt', amount: kr(3000) };
   eq(C.debtAfter(st, '2027-01'), 0); eq(C.payday(st, '2027-01', '2027-01-26').unallocated, kr(11000));
 });

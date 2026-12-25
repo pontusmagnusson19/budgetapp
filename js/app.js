@@ -170,15 +170,16 @@ const V = {
 const cats = (o, p, frac) => { const ids = liveCats().map(c => c.id); for (const id in o.byCat) if (!ids.includes(id) && o.byCat[id]) ids.push(id);
   return ids.map(id => meter(catName(id), o.byCat[id] || 0, o.budget.cats[id] || 0, frac, `data-act="cat" data-id="${id}"`)).join(''); };
 function payRows(d, brief) {
-  const i = d.inv, out = [row('Inkomster', kr(d.income))];
+  // Startsidan visar fakturan som den ser ut nu, lönedagssidan prognosen om hela budgeten används.
+  const i = d.inv, left = brief ? i.paid - i.now : 0, out = [row('Inkomster', kr(d.income))];
   if (d.extraIn) out.push(row('Reserverat för extra budget', kr(d.extraIn)));
   if (d.friendsBack) out.push(row('Vänners del av kortköp', kr(d.friendsBack)));
-  const isub = i.rec ? (i.after ? `${kr(i.after)} rullar vidare` : 'Avstämd') : i.closed ? 'Loggade köp, inte avstämd' : 'Väntad om budgeten hålls';
-  out.push(row('Kortfaktura', kr(-i.paid), brief ? { s: isub } : { act: 'invoice', id: d.p, s: isub }));
+  const isub = i.rec ? (i.after ? `${kr(i.after)} rullar vidare` : 'Avstämd') : i.closed ? 'Loggade köp, inte avstämd' : brief ? `Hittills${i.carried ? `, varav ${kr(i.carried)} gammal skuld` : ''}` : `Väntad om budgeten hålls, ${kr(i.now)} hittills`;
+  out.push(row('Kortfaktura', kr(-(brief ? i.now : i.paid)), brief ? { s: isub } : { act: 'invoice', id: d.p, s: isub }));
   out.push(row('Fasta kostnader', kr(-d.fixedNet), brief ? {} : { act: 'gofixed', id: d.p, s: 'Din del' }));
   out.push(row('Swish', kr(-d.swish), { s: d.swishDone ? 'Faktiskt utfall' : `${kr(d.swishUsed)} använt hittills` }));
   if (d.carry) out.push(row('Ofördelat från förra lönen', kr(d.carry)));
-  return out.join('') + row('Överskott', kr(d.surplus + d.carry), { cls: 'tot' });
+  return out.join('') + row(left ? 'Överskott just nu' : 'Överskott', kr(d.surplus + d.carry + left), { cls: 'tot', s: left ? `${kr(d.surplus + d.carry)} om du använder hela budgeten` : '' });
 }
 const onceBtn = '<button class="btn sec" data-act="once" data-id="new">Lägg till engångsinkomst</button>';
 const EVERY = { 1: 'Varje månad', 3: 'Var tredje månad', 6: 'Var sjätte månad', 12: 'Varje år' };

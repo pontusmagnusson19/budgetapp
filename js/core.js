@@ -156,7 +156,8 @@ export function invoice(st, p, today) {
   const expected = carried + (closed ? logged : Math.max(logged, b.total - b.swish));
   const total = inv ? inv.total : expected;
   const fees = inv?.fees || 0;
-  return { rec: inv, logged, carried, closed, total, fees, paid: inv ? inv.paid ?? inv.total : total,
+  // now = vad fakturan faktiskt är uppe i, utan prognos för resten av perioden.
+  return { rec: inv, now: inv ? inv.paid ?? inv.total : carried + logged, logged, carried, closed, total, fees, paid: inv ? inv.paid ?? inv.total : total,
     // Nya köp enligt fakturan minus loggade köp. Positivt = köp saknas i appen.
     diff: inv ? inv.total - carried - fees - logged : 0, after: debtAfter(st, p) };
 }
