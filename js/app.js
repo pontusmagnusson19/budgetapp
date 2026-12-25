@@ -66,7 +66,7 @@ function meter(name, used, budget, frac, act) {
     <span class="mut sm">${kr(used)} av ${kr(budget)}</span></button>`;
 }
 const txRow = x => row(esc(x.note || catName(x.cat)), `<span>${krx(C.net(x))}</span>`, { act: 'tx', id: x.id,
-  s: [x.chk ? '⚠ Kontrollera' : x.cat ? catName(x.cat) : '⚠ Välj kategori', x.m === 'swish' ? 'Swish' : 'Kort', x.friends?.length ? `din del av ${krx(x.amount)}` : '', x.shift ? 'nästa faktura' : ''].filter(Boolean).map(t => t.startsWith('din del') ? t : esc(t)).join(' · ') });
+  s: [x.chk ? '⚠ Kontrollera' : x.cat ? catName(x.cat) : '⚠ Välj kategori', x.m === 'swish' ? 'Swish' : 'Kort', x.friends?.length ? `din del av ${krx(x.amount)}` : '', x.shift ? `⚠ på fakturan ${dm(C.salaryDate(S(), C.cardPeriod(S(), x)))}` : ''].filter(Boolean).map(t => t.startsWith('din del') ? t : esc(t)).join(' · ') });
 
 // ---- Vyer
 const V = {
@@ -239,7 +239,7 @@ const F = {
       <div class="two"><label class="f"><span>Butik eller anteckning</span><input name="note" maxlength="80" value="${esc(t.note)}" autocomplete="off"></label><label class="f"><span>Datum</span><input type="date" name="date" value="${t.date}" required></label></div>
       ${friendBox(t.friends || [])}
       <label class="tog"><input type="checkbox" name="refund" ${t.amount < 0 ? 'checked' : ''}>Återbetalning till mig</label>
-      <label class="tog"><input type="checkbox" name="shift" ${t.shift ? 'checked' : ''}>Hamnar på nästa kortfaktura</label>`, fd => {
+      <label class="tog"><input type="checkbox" name="shift" ${t.shift ? 'checked' : ''}><span id="shl"></span></label>`, fd => {
       let amount = money(fd.get('amount')); if (!amount) fail('Fyll i ett belopp.');
       const cat = fd.get('cat') || fail('Välj en kategori.'), date = fd.get('date') || fail('Välj ett datum.'), refund = fd.get('refund');
       const friends = friendsOf(fd, amount, t.friends); if (refund && friends.length) fail('En återbetalning kan inte delas med vänner.');
@@ -250,6 +250,10 @@ const F = {
       put(rec);
       if (isNew) toast(`Sparat i ${catName(cat)}`);
     }, x && { label: 'Radera utgift', fn: () => remove(x) });
+    // Datum i stället för "nästa faktura", som lätt misstolkas som den faktura som kommer härnäst.
+    const f = sheet.querySelector('form'), upd = () => { const d = f.elements.date.value; if (!d) return; const s = S(), p = C.periodOf(d, s.breakDay);
+      $('#shl').textContent = `Undantag: flytta från fakturan ${dm(C.salaryDate(s, p))} till fakturan ${dm(C.salaryDate(s, C.addP(p, 1)))}`; };
+    f.addEventListener('input', upd); upd();
     if (isNew) sheet.querySelector('.big').focus();
   },
   rec(key) {
